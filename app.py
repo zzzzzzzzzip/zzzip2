@@ -16,7 +16,19 @@ def extract_text_from_epub_bytes(file_bytes):
         text_lines = []
         for item in book.get_items():
             if item.get_type() == ebooklib.ITEM_DOCUMENT:
+                # 1. 파일명에 목차 관련 키워드가 있는 문서(HTML) 통째로 건너뛰기
+                file_name = item.get_name().lower()
+                if 'toc' in file_name or 'nav' in file_name or '목차' in file_name:
+                    continue
+                    
                 soup = BeautifulSoup(item.get_content(), 'html.parser')
+                
+                # 2. 문서 내부에 포함된 목차 요소(EPUB3 표준 nav 태그 등)를 찾아서 제거
+                for toc_element in soup.find_all(attrs={"epub:type": "toc"}):
+                    toc_element.decompose()
+                for toc_element in soup.find_all(['nav', 'div'], id=lambda x: x and 'toc' in x.lower()):
+                    toc_element.decompose()
+
                 text = soup.get_text(separator='\n')
                 lines = [line.strip() for line in text.split('\n') if line.strip()]
                 text_lines.extend(lines)
@@ -68,7 +80,6 @@ def highlight_inline_diff(p1, p2):
 st.set_page_config(page_title="EPUB 비교", layout="wide")
 st.title("EPUB 텍스트 비교")
 
-# 3. 색의 의미를 상단에 작게 써놓을 것
 st.markdown('''
 <div style='font-size: 13px; color: #555; background-color: #f9f9f9; padding: 10px; border-radius: 5px; margin-bottom: 15px;'>
     📌 <b>색상 의미:</b><br>
@@ -77,10 +88,8 @@ st.markdown('''
 </div>
 ''', unsafe_allow_html=True)
 
-# 3. 다른 부분만 모아서 볼 수 있도록 할 것
 show_only_diffs = st.checkbox("다른 부분만 모아서 보기", value=True)
 
-# 1. 텍스트를 1 / 2로 할것
 c1, c2 = st.columns(2)
 with c1: file1 = st.file_uploader("파일 1", type=['epub'])
 with c2: file2 = st.file_uploader("파일 2", type=['epub'])
@@ -93,7 +102,6 @@ if file1 and file2:
             
             aligned1, aligned2 = align_paragraphs(text1, text2)
             
-            # 2. 폰에서도 강제로 좌우로 각각 텍스트가 나오게 하는 HTML 레이아웃
             html_output = "<div style='display: flex; flex-direction: column; width: 100%; border-top: 2px solid #ddd;'>"
             html_output += "<div style='display: flex; width: 100%; font-weight: bold; background-color: #f1f3f4; padding: 10px 0;'>"
             html_output += "<div style='flex: 1; padding: 0 10px; border-right: 1px solid #ccc; text-align: center;'>파일 1</div>"
@@ -108,7 +116,6 @@ if file1 and file2:
                     disp1, disp2 = p1, p2
                 else:
                     diff_count += 1
-                    # 4. 다른 부분은 한 문단을 보여주되 다른 부분만 표시할것
                     disp1, disp2 = highlight_inline_diff(p1, p2)
                     
                 html_output += "<div style='display: flex; width: 100%; border-bottom: 1px solid #eee; padding: 12px 0; font-size: 14px; line-height: 1.6;'>"
